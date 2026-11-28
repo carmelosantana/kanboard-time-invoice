@@ -11,6 +11,6 @@
         { "plugin": "TimeReport", "min_version": "1.4.0", "reason": "supplies the deduped, correctly-attributed hours aggregate (report()) and breakdown[].task_ids used for invoice line items and AI cover-note context" }
     ],
     "recommends": [
-        { "plugin": "AiConnector", "min_version": "1.4.0", "reason": "optional AI cover-note generation via ProviderRegistry (structured output, model routing), ModelCatalog (context-window sizing) and AiQuota (the shared AI limits); the feature is hidden when absent or older" }
+        { "plugin": "AiConnector", "min_version": "1.7.0", "reason": "optional AI cover-note generation via ProviderRegistry (structured output, model routing), ModelCatalog (context-window sizing) and AiQuota (the shared AI limits); the feature is hidden when absent or older, and attributes its AI spend for Purser" }
     ]
 }

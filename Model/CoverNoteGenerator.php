@@ -76,6 +76,10 @@ class CoverNoteGenerator extends Base
         if ($refusal !== null) {
             throw new CoverNoteRefused($refusal);
         }
+        // AiConnector 1.7.0+ attributes the spend for Purser; older versions are called as before.
+        if (method_exists($registry, 'withAttribution')) {
+            $registry = $registry->withAttribution(['feature' => 'timeinvoice.cover_note', 'project_id' => $projectId]);
+        }
         $result = $registry->structured($messages, self::SCHEMA, $profileId);
         $note   = trim((string) ($result['cover_note'] ?? ''));
 
