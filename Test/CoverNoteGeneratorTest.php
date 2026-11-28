@@ -36,14 +36,26 @@ class FakeRegistry
     }
 }
 
-/** Fake AiConnector 1.7+ registry — records the attribution and returns itself (no clone needed in tests). */
+/**
+ * Fake AiConnector 1.7+ registry. Like the real one, withAttribution() returns a CLONE carrying
+ * the attribution and leaves this instance unattributed; structured() records the attribution it
+ * runs with into $seen, which every clone shares. A discarded clone shows up as [null].
+ */
 class AttributingFakeRegistry extends FakeRegistry
 {
-    public ?array $attribution = null;
+    public \ArrayObject $seen;
+    private ?array $attribution = null;
+    public function __construct() { $this->seen = new \ArrayObject(); }
     public function withAttribution(array $a): static
     {
-        $this->attribution = $a;
-        return $this;
+        $clone = clone $this;
+        $clone->attribution = $a;
+        return $clone;
+    }
+    public function structured(array $messages, string $schema, ?string $profileId): array
+    {
+        $this->seen[] = $this->attribution;
+        return parent::structured($messages, $schema, $profileId);
     }
 }
 
@@ -109,9 +121,8 @@ class CoverNoteGeneratorTest extends Base
         $quota = new FakeQuota();
         $gen = new CoverNoteGeneratorForTest($this->container);
         $gen->generate($this->ctx(), $reg, new FakeCatalog(), $quota);
-        $this->assertSame(['feature' => 'timeinvoice.cover_note', 'project_id' => 5], $reg->attribution);
-        $this->assertSame($quota->calls[0][1], $reg->attribution['feature'], 'the same feature id the quota saw');
-        $this->assertNotEmpty($reg->messages, 'structured() ran on the attributed registry');
+        $this->assertSame([['feature' => 'timeinvoice.cover_note', 'project_id' => 5]], $reg->seen->getArrayCopy(), 'structured() ran on the attributed clone');
+        $this->assertSame($quota->calls[0][1], $reg->seen[0]['feature'], 'the same feature id the quota saw');
     }
 
     public function testARegistryWithoutAttributionStillGenerates(): void
