@@ -145,10 +145,10 @@ class TemplateRenderTest extends Base
         $this->assertStringContainsString('Issued', $html);
     }
 
-    public function testInvoiceSettingsRendersHundredthStepsForRates(): void
+    public function testInvoiceSettingsRendersHundredthRateAndThousandthTaxSteps(): void
     {
         $html = $this->render('TimeInvoice:invoice/settings', [
-            'values' => ['rate' => 125.01, 'tax_rate' => 8.25],
+            'values' => ['rate' => 125.01, 'tax_rate' => 8.875],
         ]);
         $document = \Dom\HTMLDocument::createFromString($html, LIBXML_NOERROR);
 
@@ -158,7 +158,9 @@ class TemplateRenderTest extends Base
             $this->assertNotNull($input, $name);
             $steps[$name] = $input->getAttribute('step');
         }
-        $this->assertSame(['rate' => '0.01', 'tax_rate' => '0.01'], $steps);
+        $this->assertSame(['rate' => '0.01', 'tax_rate' => '0.001'], $steps);
+        $taxDescription = $document->querySelector('#tax-rate-desc');
+        $this->assertStringContainsString('increments of 0.001', $taxDescription?->textContent ?? '');
     }
 
     public function testProjectSettingsRendersWithNoStoredDefaults(): void

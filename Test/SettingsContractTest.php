@@ -13,22 +13,17 @@ class SettingsContractTest extends Base
 {
     public function testSettingsPageFollowsTheSplitContract(): void
     {
-        $hook = new Hook();
-        $this->container['hook'] = $hook;
-        (new Plugin($this->container))->initialize();
-        $params = ['values' => [
+        $document = $this->renderSettings([
             'business' => ['name' => 'Example Studio', 'address' => "1 Main Street\nNewburgh", 'email' => 'billing@example.com'],
             'currency' => ['code' => 'USD', 'symbol' => '$'],
             'rate' => 125.5,
             'tax_enabled' => true,
-            'tax_rate' => 8.25,
+            'tax_rate' => 8.875,
             'terms_days' => 30,
             'terms' => 'Thank you.',
             'number_format' => 'INV-{YYYY}-{seq}',
             'ai_style' => 'Use a concise tone.',
-        ]];
-        $template = $this->container['template'];
-        $document = HTMLDocument::createFromString($template->render('TimeInvoice:invoice/settings', $params), LIBXML_NOERROR);
+        ]);
 
         $pages = $document->querySelectorAll('[data-slot="settings-page"]');
         $this->assertCount(1, $pages, 'Expected one settings-page');
@@ -42,11 +37,6 @@ class SettingsContractTest extends Base
         $this->assertTrue($page->contains($form));
         $this->assertTrue($form->hasAttribute('data-settings-form'));
         $this->assertNotNull($form->querySelector('input[name="csrf_token"]'));
-        $this->assertCount(1, $document->querySelectorAll('[data-slot="save-bar"]'));
-        $bar = $form->querySelector('[data-slot="save-bar"].form-actions');
-        $this->assertNotNull($bar);
-        $this->assertSame('Save', trim($bar->querySelector('button[type="submit"]')?->textContent ?? ''));
-        $this->assertNull($bar->querySelector('[data-action="discard"]'));
 
         $expectedSections = [
             'Business' => ['business_name' => 'md', 'business_address' => 'full', 'business_email' => 'md'],
@@ -70,7 +60,8 @@ class SettingsContractTest extends Base
                 $description = $row->querySelector('[data-part="desc"].form-help');
                 $this->assertNotNull($description, $name);
                 $this->assertNotSame('', trim($description->textContent), $name);
-                $this->assertSame($description->id, $control->getAttribute('aria-describedby'), $name);
+                $this->assertNotSame('', $description->id, $name);
+                $this->assertContains($description->id, explode(' ', $control->getAttribute('aria-describedby') ?? ''), $name);
                 $this->assertNotNull($row->querySelector('label[for="' . $control->id . '"]'), $name);
                 $this->assertSame($width, $row->getAttribute('data-width'), $name);
             }
@@ -78,14 +69,60 @@ class SettingsContractTest extends Base
         $this->assertNotNull($form->querySelector('[data-kind="toggle"] input[name="tax_enabled"][data-slot="switch"][role="switch"][checked]'));
         $unit = $form->querySelector('input[name="terms_days"]')?->closest('[data-part="with-unit"]');
         $this->assertSame('days', trim($unit?->textContent ?? ''));
+    }
 
-        $modules = [];
-        $this->assertSame(['settings'], $hook->merge('kit:modules', $modules, ['TimeInvoiceSettingsController', 'TimeInvoice']));
-        $modules = [];
-        $this->assertSame([], $hook->merge('kit:modules', $modules, ['ProjectSettingsController', 'TimeInvoice']));
+    public function testSaveBarRendersWithoutHarbor(): void
+    {
+        $document = $this->renderSettings();
+        $this->assertCount(1, $document->querySelectorAll('[data-slot="save-bar"]'));
+        $bar = $document->querySelector('form > [data-slot="save-bar"].form-actions:last-child');
+        $this->assertNotNull($bar);
+        $this->assertSame('All changes saved', trim($bar->querySelector('span[data-part="state"][role="status"]')?->textContent ?? ''));
+        $this->assertSame('Discard', trim($bar->querySelector('button[type="button"][data-action="discard"]')?->textContent ?? ''));
+        $this->assertSame('Save', trim($bar->querySelector('button[type="submit"]')?->textContent ?? ''));
+    }
 
-        $hook->on('template:layout:js', ['template' => 'plugins/Harbor/Assets/js/kit-settings.js']);
-        $document = HTMLDocument::createFromString($template->render('TimeInvoice:invoice/settings', $params), LIBXML_NOERROR);
-        $this->assertNotNull($document->querySelector('[data-slot="save-bar"] button[data-action="discard"]'));
+    public function testNumericSettingsDescribeTheirErrorElements(): void
+    {
+        $document = $this->renderSettings();
+        $this->assertCount(3, $document->querySelectorAll('[data-part="error"]'));
+        foreach (['rate', 'tax_rate', 'terms_days'] as $name) {
+            $control = $document->querySelector('input[name="' . $name . '"]');
+            $row = $control->closest('[data-slot="setting"]');
+            $description = $row->querySelector('[data-part="desc"]');
+            $error = $row->querySelector('[data-part="error"][hidden]');
+            $this->assertNotNull($error, $name);
+            $this->assertNotSame('', $error->id, $name);
+            $this->assertSame($error, $document->getElementById($error->id), $name);
+            $this->assertSame(
+                [$description->id, $error->id],
+                explode(' ', $control->getAttribute('aria-describedby') ?? ''),
+                $name
+            );
+        }
+    }
+
+    public function testSettingsModuleIsLimitedToTimeInvoiceSettings(): void
+    {
+        $hook = new Hook();
+        $this->container['hook'] = $hook;
+        (new Plugin($this->container))->initialize();
+
+        foreach ([
+            ['TimeInvoiceSettingsController', 'TimeInvoice', ['settings']],
+            ['ProjectSettingsController', 'TimeInvoice', []],
+            ['ConfigController', null, []],
+            ['TimeInvoiceSettingsController', 'OtherPlugin', []],
+        ] as [$controller, $plugin, $expected]) {
+            $modules = [];
+            $this->assertSame($expected, $hook->merge('kit:modules', $modules, [$controller, $plugin]));
+        }
+    }
+
+    private function renderSettings(array $values = []): HTMLDocument
+    {
+        $template = $this->container['template'];
+        $html = $template->render('TimeInvoice:invoice/settings', ['values' => $values]);
+        return HTMLDocument::createFromString($html, LIBXML_NOERROR);
     }
 }

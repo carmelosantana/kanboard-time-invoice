@@ -1,11 +1,3 @@
-<?php
-$hasSettingsKit = in_array(
-    ['template' => 'plugins/Harbor/Assets/js/kit-settings.js'],
-    $this->hook->hook->getListeners('template:layout:js'),
-    true
-);
-?>
-
 <div class="page-header"><h2><?= t('Invoice settings') ?></h2></div>
 
 <div data-slot="settings-page" data-layout="split">
@@ -60,8 +52,8 @@ $hasSettingsKit = in_array(
                     <?= $this->form->label(t('Default hourly rate'), 'rate') ?>
                     <p class="form-help" data-part="desc" id="hourly-rate-desc"><?= t('Sets the rate shown on new invoice line items by default. Enter 0 or more, in increments of 0.01.') ?></p>
                     <div data-part="control">
-                        <?= $this->form->number('rate', $values, [], ['step="0.01"', 'min="0"', 'aria-describedby="hourly-rate-desc"']) ?>
-                        <p data-part="error" hidden></p>
+                        <?= $this->form->number('rate', $values, [], ['step="0.01"', 'min="0"', 'aria-describedby="hourly-rate-desc hourly-rate-error"']) ?>
+                        <p data-part="error" id="hourly-rate-error" hidden></p>
                     </div>
                 </div>
                 <div data-slot="setting" data-kind="toggle">
@@ -79,13 +71,13 @@ $hasSettingsKit = in_array(
                 </div>
                 <div data-slot="setting" data-width="xs">
                     <?= $this->form->label(t('Default tax rate'), 'tax_rate') ?>
-                    <p class="form-help" data-part="desc" id="tax-rate-desc"><?= t('Sets the percentage shown on the tax line when tax is applied. Enter 0 or more, in increments of 0.01.') ?></p>
+                    <p class="form-help" data-part="desc" id="tax-rate-desc"><?= t('Sets the percentage shown on the tax line when tax is applied. Enter 0 or more, in increments of 0.001.') ?></p>
                     <div data-part="control">
                         <span data-part="with-unit">
-                            <?= $this->form->number('tax_rate', $values, [], ['step="0.01"', 'min="0"', 'aria-describedby="tax-rate-desc"']) ?>
+                            <?= $this->form->number('tax_rate', $values, [], ['step="0.001"', 'min="0"', 'aria-describedby="tax-rate-desc tax-rate-error"']) ?>
                             %
                         </span>
-                        <p data-part="error" hidden></p>
+                        <p data-part="error" id="tax-rate-error" hidden></p>
                     </div>
                 </div>
                 <div data-slot="setting" data-width="xs">
@@ -93,10 +85,10 @@ $hasSettingsKit = in_array(
                     <p class="form-help" data-part="desc" id="terms-days-desc"><?= t('Adds this many days to the issue date to set the due date printed on new invoices. Enter a whole number of 0 or more. Use 0 for payment due on the issue date.') ?></p>
                     <div data-part="control">
                         <span data-part="with-unit">
-                            <?= $this->form->number('terms_days', $values, [], ['min="0"', 'aria-describedby="terms-days-desc"']) ?>
+                            <?= $this->form->number('terms_days', $values, [], ['min="0"', 'aria-describedby="terms-days-desc terms-days-error"']) ?>
                             <?= t('days') ?>
                         </span>
-                        <p data-part="error" hidden></p>
+                        <p data-part="error" id="terms-days-error" hidden></p>
                     </div>
                 </div>
             </div>
@@ -130,10 +122,8 @@ $hasSettingsKit = in_array(
         </section>
 
         <div class="form-actions" data-slot="save-bar">
-            <?php if ($hasSettingsKit): ?>
-                <span data-part="state" role="status"><?= t('All changes saved') ?></span>
-                <button type="button" class="btn" data-action="discard"><?= t('Discard') ?></button>
-            <?php endif ?>
+            <span data-part="state" role="status"><?= t('All changes saved') ?></span>
+            <button type="button" class="btn" data-action="discard"><?= t('Discard') ?></button>
             <button type="submit" class="btn btn-blue"><?= t('Save') ?></button>
         </div>
     </form>
