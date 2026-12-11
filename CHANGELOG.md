@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6.0 — 2026-12-11
+
+- List Invoices in Harbor's app launcher.
+- Status colours follow the theme; totals sit in a card.
+
 ## 1.5.0 — 2026-11-30
 
 - The invoice settings page uses Harbor's settings kit: three sections, described fields with units, and one save bar. It falls back to plain Kanboard forms without Harbor.
