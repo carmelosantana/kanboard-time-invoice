@@ -1,6 +1,6 @@
 <div class="page-header"><h2><?= t('Invoice settings for %s', $project['name']) ?></h2></div>
 
-<form method="post" action="<?= $this->url->href('ProjectSettingsController', 'save', array('plugin' => 'TimeInvoice')) ?>" autocomplete="off">
+<form method="post" class="timeinvoice-form" action="<?= $this->url->href('ProjectSettingsController', 'save', array('plugin' => 'TimeInvoice')) ?>" autocomplete="off">
     <?= $this->form->csrf() ?>
     <input type="hidden" name="project_id" value="<?= (int) $project['id'] ?>">
 

@@ -43,6 +43,14 @@ class Plugin extends Base
         // Entry points.
         $this->template->hook->attach('template:project:sidebar', 'TimeInvoice:invoice/sidebar');
         $this->template->hook->attach('template:header:dropdown', 'TimeInvoice:invoice/header_dropdown');
+        // Harbor's launcher and command palette list the invoices from this entry.
+        $this->hook->on('kit:apps', static fn (): array => [[
+            'id' => 'timeinvoice.invoices',
+            'label' => t('Invoices'),
+            'icon' => 'file-text-o',
+            'route' => ['InvoiceController', 'list', 'plugin' => 'TimeInvoice'],
+            'keywords' => ['billing', 'clients', 'payments', 'pdf', 'time'],
+        ]]);
         $this->hook->on('template:config:sidebar', ['template' => 'TimeInvoice:config/sidebar']);
         $this->hook->on('kit:modules', static fn (string $controller, ?string $plugin): array =>
             $controller === 'TimeInvoiceSettingsController' && $plugin === 'TimeInvoice' ? ['settings'] : []
@@ -66,7 +74,7 @@ class Plugin extends Base
 
     public function getPluginName(): string        { return 'TimeInvoice'; }
     public function getPluginAuthor(): string      { return 'Carmelo Santana'; }
-    public function getPluginVersion(): string     { return '1.5.0'; }
+    public function getPluginVersion(): string     { return '1.6.0'; }
     public function getPluginLicense(): string     { return 'MIT'; }
     public function getPluginHomepage(): string    { return 'https://github.com/carmelosantana/kanboard-time-invoice'; }
     public function getCompatibleVersion(): string { return '>=1.2.47'; }
