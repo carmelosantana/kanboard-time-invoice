@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Replaying an upgrade no longer restores deleted invoices or overwrites newer project settings.
+
 ## 1.6.0 — 2026-12-11
 
 - List Invoices in Harbor's app launcher.

@@ -19,8 +19,9 @@ const VERSION = 1;
  */
 function version_1(PDO $pdo)
 {
+    $copyInvoices = !has_table($pdo, 'timeinvoice_invoices');
     $pdo->exec("
-        CREATE TABLE timeinvoice_invoices (
+        CREATE TABLE IF NOT EXISTS timeinvoice_invoices (
             id VARCHAR(64) NOT NULL,
             project_id INT NOT NULL,
             status VARCHAR(20) NOT NULL DEFAULT 'draft',
@@ -30,10 +31,11 @@ function version_1(PDO $pdo)
             FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE CASCADE
         )
     ");
-    $pdo->exec("CREATE INDEX timeinvoice_invoices_project_idx ON timeinvoice_invoices(project_id)");
+    $pdo->exec("CREATE INDEX IF NOT EXISTS timeinvoice_invoices_project_idx ON timeinvoice_invoices(project_id)");
 
+    $copySettings = !has_table($pdo, 'timeinvoice_project_settings');
     $pdo->exec("
-        CREATE TABLE timeinvoice_project_settings (
+        CREATE TABLE IF NOT EXISTS timeinvoice_project_settings (
             project_id INT NOT NULL,
             settings TEXT NOT NULL,
             PRIMARY KEY(project_id),
@@ -41,8 +43,12 @@ function version_1(PDO $pdo)
         )
     ");
 
-    migrate_from_metadata($pdo);
-    migrate_project_settings($pdo);
+    if ($copyInvoices) {
+        migrate_from_metadata($pdo);
+    }
+    if ($copySettings) {
+        migrate_project_settings($pdo);
+    }
 }
 
 /**
@@ -96,4 +102,13 @@ function migrate_from_metadata(PDO $pdo)
             (string) $row['value'],
         ]);
     }
+}
+
+// Only populate a newly created table. Replaying the import could undo later edits.
+function has_table(PDO $pdo, string $table): bool
+{
+    $st = $pdo->prepare("SELECT 1 FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = ?");
+    $st->execute([$table]);
+
+    return $st->fetchColumn() !== false;
 }
