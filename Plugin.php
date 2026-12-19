@@ -4,6 +4,7 @@ namespace Kanboard\Plugin\TimeInvoice;
 
 use Kanboard\Core\Plugin\Base;
 use Kanboard\Core\Security\Role;
+use Kanboard\Plugin\TimeInvoice\Model\McpInvoices;
 
 class Plugin extends Base
 {
@@ -67,6 +68,25 @@ class Plugin extends Base
         return isset($this->container['timeReportModel']);
     }
 
+    /** Local handlers behind mcp-tools.json, called by the McpServer plugin when it is installed. */
+    public function getMcpHandlers(): array
+    {
+        $invoices = new McpInvoices($this->container);
+        return [
+            'listInvoices' => $invoices->listInvoices(...),
+            'showInvoice' => $invoices->showInvoice(...),
+            'previewInvoice' => $invoices->previewInvoice(...),
+            'createDraft' => $invoices->createDraft(...),
+            'updateDraft' => $invoices->updateDraft(...),
+        ];
+    }
+
+    /** Without TimeReport there are no hours to bill, so there are no tools either. */
+    public function isMcpProviderEnabled(): bool
+    {
+        return $this->requiresTimeReport();
+    }
+
     public function isPhpCompatible(?int $versionId = null): bool
     {
         return ($versionId ?? PHP_VERSION_ID) >= 80400;
@@ -74,7 +94,7 @@ class Plugin extends Base
 
     public function getPluginName(): string        { return 'TimeInvoice'; }
     public function getPluginAuthor(): string      { return 'Carmelo Santana'; }
-    public function getPluginVersion(): string     { return '1.6.0'; }
+    public function getPluginVersion(): string     { return '1.7.0'; }
     public function getPluginLicense(): string     { return 'MIT'; }
     public function getPluginHomepage(): string    { return 'https://github.com/carmelosantana/kanboard-time-invoice'; }
     public function getCompatibleVersion(): string { return '>=1.2.47'; }

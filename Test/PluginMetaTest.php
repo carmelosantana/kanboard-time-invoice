@@ -43,7 +43,7 @@ class PluginMetaTest extends Base
     {
         $j = $this->json();
         $this->assertArrayHasKey('recommends', $j, 'v1.1.0 recommends AiConnector');
-        $this->assertSame(['AiConnector', 'Harbor'], array_column($j['recommends'], 'plugin'));
+        $this->assertSame(['AiConnector', 'Harbor', 'McpServer'], array_column($j['recommends'], 'plugin'));
         $this->assertSame('2.3.0', $j['recommends'][1]['min_version']);
         $this->assertSame('1.7.0', $j['recommends'][0]['min_version']); // usage attribution: withAttribution() for Purser
         $this->assertStringEndsWith('and attributes its AI spend for Purser', $j['recommends'][0]['reason']);

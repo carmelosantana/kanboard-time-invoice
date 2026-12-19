@@ -31,6 +31,21 @@ attachment. Download or view the PDF and send it however you normally do.
 > other people have logged time in the range, the invoice form warns you. Billing
 > several people, each at their own rate, is planned for a later release.
 
+## MCP tools
+
+With the [McpServer](https://github.com/carmelosantana/kanboard-mcp-server) plugin 0.7.0 or later, agents can work with invoices. Without it nothing changes.
+
+| Tool | Actions | Who |
+|---|---|---|
+| `timeinvoice_invoices` | `list`, `show`, `preview` | Any member of the active project, viewers included. Read-only tokens may call it. |
+| `timeinvoice_draft` | `create`, `update` | Project roles above viewer |
+
+- **Whose hours.** A draft bills the account that created it, as on the page. A draft made with an agent's own token bills the agent's hours, usually none, so prepare drafts with a person's token. The reply names the billed person in `billed_user` and lists anything to check in `warnings`.
+- **A person decides.** The tools stop at a draft. Issue it, mark it paid or delete it on the invoice page, linked as `approve_url`.
+- **Totals** are the invoice page's totals. Unset fields take the same defaults as the form.
+- `list` gives no total for a draft, because its hours are read when it is opened. Use `show`.
+- Anyone who can open the project can read client names, addresses and totals, as on the page. Your business details are never returned.
+
 ## Storage
 
 Invoices live in the plugin's own `timeinvoice_invoices` and

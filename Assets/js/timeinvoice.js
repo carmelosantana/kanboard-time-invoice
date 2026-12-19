@@ -64,8 +64,10 @@
             if (r.tax) { html += " \u00b7 Tax " + sym + r.tax.toFixed(2); }
             html += " \u00b7 <strong>Total " + sym + r.total.toFixed(2) + "</strong>";
             $box.html(html);
-        }).fail(function () {
-            $box.text("Could not calculate totals.");
+        }).fail(function (xhr) {
+            var msg = "Could not calculate totals.";
+            try { var j = JSON.parse(xhr.responseText); if (j && j.error) { msg = j.error; } } catch (err) {}
+            $box.text(msg);
         }).always(function () {
             $box.removeClass("timeinvoice-loading");
         });

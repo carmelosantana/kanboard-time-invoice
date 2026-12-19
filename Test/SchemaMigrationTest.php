@@ -127,7 +127,7 @@ class SchemaMigrationTest extends Base
 
         $model = new \Kanboard\Plugin\TimeInvoice\Model\InvoiceModel($this->container);
         $this->assertSame([], $model->listAll([1]));
-        $this->assertSame(0.0, $model->outstandingTotal([1]));
+        $this->assertSame([], $model->outstandingByCurrency([1]));
     }
 
     /** A deleted project must not leave orphaned invoices behind. */

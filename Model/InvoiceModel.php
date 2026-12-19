@@ -103,6 +103,25 @@ class InvoiceModel extends Base
         );
     }
 
+    /** One page of records, newest first. $status is the stored one: draft, sent or paid. */
+    public function page(array $projectIds, ?string $status, int $limit, int $offset): array
+    {
+        if ($projectIds === []) {
+            return [];
+        }
+        $query = $this->db->table(self::TABLE)
+            ->in('project_id', array_map('intval', $projectIds))
+            ->desc('created_at')
+            ->desc('id')
+            ->limit($limit)
+            ->offset($offset);
+        if ($status !== null) {
+            $query->eq('status', $status);
+        }
+
+        return $this->decodeRows($query->findAll());
+    }
+
     public function send(int $projectId, string $id, array $frozenSnapshot): array
     {
         $record = $this->load($projectId, $id);
@@ -147,15 +166,31 @@ class InvoiceModel extends Base
         $this->db->table(self::TABLE)->eq('project_id', $projectId)->eq('id', $id)->eq('status', 'draft')->remove();
     }
 
-    public function outstandingTotal(array $projectIds): float
+    /**
+     * What clients still owe on issued invoices. Currencies are never added together.
+     *
+     * @return list<array{currency:string,symbol:string,total:float,invoices:int}> by currency code
+     */
+    public function outstandingByCurrency(array $projectIds): array
     {
-        $sum = 0.0;
-        foreach ($this->listAll($projectIds) as $rec) {
-            if (($rec['status'] ?? '') === 'sent') {
-                $sum += (float) ($rec['total'] ?? 0.0);
-            }
+        if ($projectIds === []) {
+            return [];
         }
-        return round($sum, 2);
+        $rows = $this->db->table(self::TABLE)
+            ->in('project_id', array_map('intval', $projectIds))
+            ->eq('status', 'sent')
+            ->findAll();
+
+        $sums = [];
+        foreach ($this->decodeRows($rows) as $rec) {
+            $code = (string) ($rec['currency']['code'] ?? 'USD');
+            $sums[$code] ??= ['currency' => $code, 'symbol' => (string) ($rec['currency']['symbol'] ?? '$'), 'total' => 0.0, 'invoices' => 0];
+            $sums[$code]['total'] = round($sums[$code]['total'] + (float) ($rec['total'] ?? 0.0), 2);
+            $sums[$code]['invoices']++;
+        }
+        ksort($sums);
+
+        return array_values($sums);
     }
 
     /** Insert or update the row for this invoice. */

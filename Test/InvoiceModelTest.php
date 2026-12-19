@@ -46,11 +46,11 @@ class InvoiceModelTest extends Base
         $this->assertSame('INV-2026-001', $sent['number']);
         $this->assertSame(100.0, $sent['total']);
 
-        $this->assertSame(100.0, $m->outstandingTotal([$pid]));
+        $this->assertSame([100.0], array_column($m->outstandingByCurrency([$pid]), 'total'));
 
         $m->markPaid($pid, $id);
         $this->assertSame('paid', $m->load($pid, $id)['status']);
-        $this->assertSame(0.0, $m->outstandingTotal([$pid]));
+        $this->assertSame([], $m->outstandingByCurrency([$pid]));
     }
 
     public function testNumbersAreGapFreeAcrossTwoSends(): void
