@@ -1,0 +1,59 @@
+{
+    "plugin": "TimeInvoice",
+    "version": "1.7.0",
+    "tools": [
+        {
+            "name": "timeinvoice_invoices",
+            "title": "Time invoice list and totals",
+            "description": "Read TimeInvoice invoices, which bill one person's tracked hours on a Kanboard project to a client. Use list for status, totals and the amount outstanding per currency, show for one invoice with its line items, or preview for the total of a date range without saving. A preview bills your own hours, and a draft bills the person who created it, returned as billed_user. Any member of an active project may read its invoices.",
+            "profiles": ["full", "admin"],
+            "readTokens": true,
+            "annotations": {"readOnlyHint": true},
+            "argumentSchemas": {
+                "project_id": {"type": "integer", "minimum": 1, "maximum": 2147483647, "description": "Omit in list to cover all your projects."},
+                "invoice_id": {"type": "string", "maxLength": 64, "description": "From list."},
+                "status": {"type": "string", "enum": ["draft", "issued", "paid"]},
+                "start_date": {"type": "string", "maxLength": 10, "description": "YYYY-MM-DD."},
+                "end_date": {"type": "string", "maxLength": 10, "description": "YYYY-MM-DD, inclusive."},
+                "group_by": {"type": "string", "enum": ["task", "day", "week", "total"], "description": "One line item per. Default task."},
+                "rate": {"type": "number", "minimum": 0, "maximum": 1000000000, "description": "Hourly rate. Default from the invoice settings."},
+                "tax_enabled": {"type": "boolean"},
+                "tax_rate": {"type": "number", "minimum": 0, "maximum": 100, "description": "Percent."},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 200, "description": "Invoices or line items. Default 50."},
+                "offset": {"type": "integer", "minimum": 0, "description": "The next_offset of the previous page."}
+            },
+            "actions": [
+                {"name": "list", "handler": "listInvoices", "params": {"required": [], "optional": ["project_id", "status", "limit", "offset"]}, "errors": []},
+                {"name": "show", "handler": "showInvoice", "params": {"required": ["project_id", "invoice_id"], "optional": ["limit", "offset"]}, "errors": []},
+                {"name": "preview", "handler": "previewInvoice", "params": {"required": ["project_id", "start_date", "end_date"], "optional": ["group_by", "rate", "tax_enabled", "tax_rate"]}, "errors": []}
+            ]
+        },
+        {
+            "name": "timeinvoice_draft",
+            "title": "Time invoice drafts",
+            "description": "Create or update a draft TimeInvoice invoice for a Kanboard project. A new draft bills the tracked hours of the account that creates it, nobody else's, and keeps billing that person when someone else updates it. Unset fields use the project's invoice defaults. It never issues an invoice, marks one paid or deletes one: a person does that at the returned approve_url. Needs a project role above viewer.",
+            "profiles": ["full", "admin"],
+            "annotations": {"readOnlyHint": false, "idempotentHint": false},
+            "argumentSchemas": {
+                "project_id": {"type": "integer", "minimum": 1, "maximum": 2147483647},
+                "invoice_id": {"type": "string", "maxLength": 64, "description": "A draft's id from timeinvoice_invoices."},
+                "start_date": {"type": "string", "maxLength": 10, "description": "YYYY-MM-DD."},
+                "end_date": {"type": "string", "maxLength": 10, "description": "YYYY-MM-DD, inclusive."},
+                "group_by": {"type": "string", "enum": ["task", "day", "week", "total"], "description": "One line item per. Default task."},
+                "rate": {"type": "number", "minimum": 0, "maximum": 1000000000, "description": "Hourly rate."},
+                "tax_enabled": {"type": "boolean"},
+                "tax_rate": {"type": "number", "minimum": 0, "maximum": 100, "description": "Percent."},
+                "terms_days": {"type": "integer", "minimum": 0, "maximum": 365, "description": "Days until payment is due."},
+                "client_name": {"type": "string", "maxLength": 200},
+                "client_address": {"type": "string", "maxLength": 1000},
+                "client_email": {"type": "string", "maxLength": 254},
+                "notes": {"type": "string", "maxLength": 5000, "description": "Cover note or terms printed on the invoice."}
+            },
+            "actions": [
+                {"name": "create", "handler": "createDraft", "params": {"required": ["project_id", "start_date", "end_date"], "optional": ["group_by", "rate", "tax_enabled", "tax_rate", "terms_days", "client_name", "client_address", "client_email", "notes"]}, "errors": []},
+                {"name": "update", "handler": "updateDraft", "params": {"required": ["project_id", "invoice_id"], "optional": ["start_date", "end_date", "group_by", "rate", "tax_enabled", "tax_rate", "terms_days", "client_name", "client_address", "client_email", "notes"]}, "errors": []}
+            ]
+        }
+    ],
+    "errors": {}
+}

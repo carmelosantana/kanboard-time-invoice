@@ -4,34 +4,29 @@ namespace Kanboard\Plugin\TimeInvoice\Controller;
 
 use Kanboard\Controller\BaseController;
 use Kanboard\Plugin\TimeInvoice\Model\CoverNoteRefused;
+use Kanboard\Plugin\TimeInvoice\Model\InvoiceDrafts;
 
 class InvoiceController extends BaseController
 {
-    /** Defensive dependency gate — TimeReport supplies the hours source. */
+    /** The rules and numbers the pages share with the MCP tools. */
+    private function drafts(): InvoiceDrafts
+    {
+        return new InvoiceDrafts($this->container);
+    }
+
     protected function hasTimeReport(): bool
     {
-        return isset($this->container['timeReportModel']);
+        return $this->drafts()->hasTimeReport();
     }
 
     protected function accessibleProjectIds(int $userId): array
     {
-        return array_map('intval', $this->projectPermissionModel->getActiveProjectIds($userId));
+        return $this->drafts()->accessibleProjectIds($userId);
     }
 
-    /**
-     * Writing invoices (save, issue, mark paid, delete) changes what a client is
-     * billed, so a read-only project viewer may look but not touch.
-     */
     protected function canWriteInvoices(int $projectId, int $userId): bool
     {
-        if (! in_array($projectId, $this->accessibleProjectIds($userId), true)) {
-            return false;
-        }
-        if ($this->userSession->isAdmin()) {
-            return true;
-        }
-        $role = (string) $this->projectUserRoleModel->getUserRole($projectId, $userId);
-        return $role !== '' && $role !== \Kanboard\Core\Security\Role::PROJECT_VIEWER;
+        return $this->drafts()->canWriteInvoices($projectId, $userId);
     }
 
     /**
@@ -54,54 +49,9 @@ class InvoiceController extends BaseController
         return $rows;
     }
 
-    /**
-     * TimeInvoice bills only the requesting user's hours: report() is called with
-     * six positional arguments, so its $subjectUserIds/$allUsers default to
-     * self-only. Until 1.3.0 ships the "Bill hours for" control, warn rather than
-     * under-bill silently.
-     *
-     * A non-manager cannot see other people's hours (TimeReport gates this), so
-     * they get a generic warning — and only on a genuinely multi-person project,
-     * otherwise the banner would be permanently on.
-     *
-     * @return array{visible:bool,specific:bool,people:int,hours:float}
-     */
     protected function unbilledParticipants(int $projectId, string $start, string $end, int $userId): array
     {
-        $silent = ['visible' => false, 'specific' => false, 'people' => 0, 'hours' => 0.0];
-
-        if (! $this->hasTimeReport()) {
-            return $silent;
-        }
-        $model = $this->timeReportModel;
-        if (! method_exists($model, 'participants') || ! method_exists($model, 'canReportOnOthers')) {
-            return $silent;
-        }
-
-        try {
-            if (! $model->canReportOnOthers($projectId, $userId)) {
-                $members = $this->projectUserRoleModel->getAssignableUsers($projectId);
-                return count($members) > 1
-                    ? ['visible' => true, 'specific' => false, 'people' => 0, 'hours' => 0.0]
-                    : $silent;
-            }
-
-            $all = $model->participants($projectId, $start, $end, $userId);
-        } catch (\Throwable $e) {
-            return $silent;
-        }
-
-        unset($all[$userId]);
-        if ($all === []) {
-            return $silent;
-        }
-
-        return [
-            'visible'  => true,
-            'specific' => true,
-            'people'   => count($all),
-            'hours'    => round((float) array_sum(array_column($all, 'hours')), 2),
-        ];
+        return $this->drafts()->unbilledParticipants($projectId, $start, $end, $userId);
     }
 
     protected function aiRegistry(): ?object
@@ -146,7 +96,7 @@ class InvoiceController extends BaseController
         if (! $this->hasTimeReport()) {
             $this->response->html($this->helper->layout->app('TimeInvoice:invoice/list', [
                 'title' => t('Invoices'), 'missing_dependency' => true,
-                'invoices' => [], 'outstanding' => 0.0, 'project' => null, 'projects' => [],
+                'invoices' => [], 'outstanding' => [], 'project' => null, 'projects' => [],
                 'currency' => array('code' => 'USD', 'symbol' => '$'),
             ]));
             return;
@@ -156,7 +106,7 @@ class InvoiceController extends BaseController
         $this->response->html($this->helper->layout->app('TimeInvoice:invoice/list', [
             'title'       => t('Invoices'),
             'invoices'    => $this->invoiceModel->listAll($pids),
-            'outstanding' => $this->invoiceModel->outstandingTotal($pids),
+            'outstanding' => $this->invoiceModel->outstandingByCurrency($pids),
             'project'     => null,
             'projects'    => $this->accessibleProjects($userId),
             'missing_dependency' => false,
@@ -176,7 +126,7 @@ class InvoiceController extends BaseController
         $this->response->html($this->helper->layout->app('TimeInvoice:invoice/list', [
             'title'       => t('Invoices'),
             'invoices'    => $this->invoiceModel->listByProject($projectId),
-            'outstanding' => $this->invoiceModel->outstandingTotal([$projectId]),
+            'outstanding' => $this->invoiceModel->outstandingByCurrency([$projectId]),
             'project'     => $this->projectModel->getById($projectId),
             'projects'    => [],
             'missing_dependency' => ! $this->hasTimeReport(),
@@ -220,21 +170,12 @@ class InvoiceController extends BaseController
 
     protected function globalDefaults(): array
     {
-        $cfg = $this->configModel;
-        return [
-            'business'    => json_decode($cfg->get('timeinvoice_business', '{}'), true) ?: [],
-            'currency'    => json_decode($cfg->get('timeinvoice_currency', '{"code":"USD","symbol":"$"}'), true) ?: ['code' => 'USD', 'symbol' => '$'],
-            'rate'        => (float) $cfg->get('timeinvoice_rate', '0'),
-            'tax_enabled' => $cfg->get('timeinvoice_tax_enabled', '0') === '1',
-            'tax_rate'    => (float) $cfg->get('timeinvoice_tax_rate', '0'),
-            'terms'       => $cfg->get('timeinvoice_terms', ''),
-            'terms_days'  => (int) $cfg->get('timeinvoice_terms_days', '30'),
-        ];
+        return $this->drafts()->globalDefaults();
     }
 
     protected function projectDefaults(int $projectId): array
     {
-        return (new \Kanboard\Plugin\TimeInvoice\Model\ProjectSettingsModel($this->container))->get($projectId);
+        return $this->drafts()->projectDefaults($projectId);
     }
 
     public function form(): void
@@ -252,20 +193,18 @@ class InvoiceController extends BaseController
             $this->response->redirect($this->helper->url->to('InvoiceController', 'show', ['plugin' => 'TimeInvoice', 'project_id' => $projectId, 'id' => $id]));
             return;
         }
-        $defaults = \Kanboard\Plugin\TimeInvoice\Model\DefaultsResolver::resolve(
-            $this->globalDefaults(),
-            $this->projectDefaults($projectId),
-            $existing ?? []
-        );
 
-        $values = array_merge([
+        $this->renderForm($projectId, $userId, array_merge([
             'project_id'  => $projectId,
             'id'          => $id,
             'start_date'  => $existing['range']['start'] ?? date('Y-m-01'),
             'end_date'    => $existing['range']['end'] ?? date('Y-m-d'),
             'granularity' => $existing['granularity'] ?? 'task',
-        ], $defaults);
+        ], $this->drafts()->prefill($projectId, $existing ?? [])));
+    }
 
+    private function renderForm(int $projectId, int $userId, array $values): void
+    {
         $this->response->html($this->helper->layout->app('TimeInvoice:invoice/form', [
             'title'              => t('New invoice'),
             'project'            => $this->projectModel->getById($projectId),
@@ -283,18 +222,7 @@ class InvoiceController extends BaseController
 
     protected function buildDraftFromRequest(array $v): array
     {
-        return [
-            'range'       => ['start' => $this->validDate($v['start_date'] ?? '', date('Y-m-01')),
-                              'end'   => $this->validDate($v['end_date'] ?? '', date('Y-m-d'))],
-            'granularity' => in_array($v['granularity'] ?? '', ['day', 'week', 'task', 'total'], true) ? $v['granularity'] : 'task',
-            'rate'        => (float) ($v['rate'] ?? 0),
-            'tax_enabled' => ! empty($v['tax_enabled']),
-            'tax_rate'    => (float) ($v['tax_rate'] ?? 0),
-            'client'      => ['name' => $v['client_name'] ?? '', 'address' => $v['client_address'] ?? '', 'email' => $v['client_email'] ?? ''],
-            'terms'       => (string) ($v['terms'] ?? ''),
-            'terms_days'  => (int) ($v['terms_days'] ?? 30),
-            'notes'       => (string) ($v['notes'] ?? ''),
-        ];
+        return $this->drafts()->fromForm($v);
     }
 
     public function saveDraft(): void
@@ -313,7 +241,22 @@ class InvoiceController extends BaseController
         $existing = $id !== '' ? $this->invoiceModel->load($projectId, $id) : null;
         if (! \Kanboard\Plugin\TimeInvoice\Model\InvoiceModel::isEditable($existing)) {
             $this->flash->failure(t('Only draft invoices can be edited.'));
-        } elseif ($existing !== null) {
+            $this->response->redirect($this->helper->url->to('InvoiceController', 'project', ['plugin' => 'TimeInvoice', 'project_id' => $projectId]));
+            return;
+        }
+
+        try {
+            $this->drafts()->validate($draft);
+        } catch (\InvalidArgumentException $e) {
+            // Show the form again as it was typed; nothing was saved.
+            $this->flash->failure($e->getMessage());
+            $this->renderForm($projectId, $userId, array_merge($v, $draft, [
+                'project_id' => $projectId, 'id' => $id, 'start_date' => $draft['range']['start'], 'end_date' => $draft['range']['end'],
+            ]));
+            return;
+        }
+
+        if ($existing !== null) {
             $this->invoiceModel->createDraft($projectId, $userId, array_merge($draft, ['id' => $existing['id']]));
         } else {
             $this->invoiceModel->createDraft($projectId, $userId, $draft);
@@ -326,72 +269,14 @@ class InvoiceController extends BaseController
         return preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) === 1 ? $value : $fallback;
     }
 
-    /**
-     * Assemble the immutable snapshot frozen onto an issued invoice.
-     *
-     * Currency is project-level only (global < project): billing one client in
-     * two currencies is not a real scenario, and the form does not offer it.
-     * terms_days layers global < project < draft, because a rush Net-15 on a
-     * single invoice IS a real scenario.
-     */
     protected function freezeSnapshot(array $draft, int $userId): array
     {
-        $projectId = (int) $draft['project_id'];
-        $issueDate = $draft['issue_date'] ?? date('Y-m-d');
-        $rate      = (float) ($draft['rate'] ?? 0);
-
-        $global  = $this->globalDefaults();
-        $project = $this->projectDefaults($projectId);
-        $currency  = $project['currency'] ?? ($global['currency'] ?? ['code' => 'USD', 'symbol' => '$']);
-        $termsDays = (int) ($draft['terms_days']
-            ?? $project['terms_days']
-            ?? $global['terms_days']
-            ?? 30);
-
-        // Bill the draft owner's hours; a request-built preview has no owner yet.
-        $billedUserId = (int) ($draft['user_id'] ?? $userId);
-        $report = $this->timeReportModel->report(
-            $projectId,
-            $draft['range']['start'], $draft['range']['end'],
-            $draft['granularity'] ?? 'task', true, $billedUserId
-        );
-        $items  = \Kanboard\Plugin\TimeInvoice\Model\InvoiceBuilder::lineItems($report['breakdown'] ?? [], $rate);
-        $totals = \Kanboard\Plugin\TimeInvoice\Model\InvoiceBuilder::totals($items, ! empty($draft['tax_enabled']), (float) ($draft['tax_rate'] ?? 0));
-
-        return [
-            'issue_date' => $issueDate,
-            'due_date'   => date('Y-m-d', strtotime($issueDate . ' +' . $termsDays . ' days')),
-            'range'      => $draft['range'],
-            'granularity'=> $draft['granularity'] ?? 'task',
-            'currency'   => $currency,
-            'business'   => $global['business'] ?? [],
-            'client'     => $draft['client'] ?? [],
-            'rate'       => $rate,
-            'line_items' => $items,
-            'subtotal'   => $totals['subtotal'],
-            'tax'        => ['enabled' => ! empty($draft['tax_enabled']), 'rate' => (float) ($draft['tax_rate'] ?? 0), 'amount' => $totals['tax']],
-            'total'      => $totals['total'],
-            'notes'      => (string) (! empty($draft['notes']) ? $draft['notes'] : ($global['terms'] ?? '')),
-        ];
+        return $this->drafts()->snapshot($draft, $userId);
     }
 
-    /**
-     * Condense a snapshot into the numbers the draft form shows live.
-     * Pure seam — unit-testable without a request or TimeReport.
-     *
-     * @return array{hours:float,line_count:int,subtotal:float,tax:float,total:float,symbol:string}
-     */
     protected function totalsPayload(array $snapshot): array
     {
-        $items = $snapshot['line_items'] ?? [];
-        return [
-            'hours'      => round((float) array_sum(array_column($items, 'hours')), 2),
-            'line_count' => count($items),
-            'subtotal'   => (float) ($snapshot['subtotal'] ?? 0.0),
-            'tax'        => (float) ($snapshot['tax']['amount'] ?? 0.0),
-            'total'      => (float) ($snapshot['total'] ?? 0.0),
-            'symbol'     => (string) ($snapshot['currency']['symbol'] ?? '$'),
-        ];
+        return InvoiceDrafts::totals($snapshot);
     }
 
     /**
@@ -412,6 +297,12 @@ class InvoiceController extends BaseController
         }
 
         $draft = array_merge($this->buildDraftFromRequest($values), ['project_id' => $projectId]);
+        try {
+            $this->drafts()->validate($draft);
+        } catch (\InvalidArgumentException $e) {
+            $this->response->json(['error' => $e->getMessage()], 400);
+            return;
+        }
         $this->response->json($this->totalsPayload($this->freezeSnapshot($draft, $userId)));
     }
 
@@ -448,18 +339,9 @@ class InvoiceController extends BaseController
     /** Draft -> live preview snapshot (status draft); sent/paid -> stored frozen snapshot. */
     protected function snapshotForPdf(int $projectId, string $id, int $userId): array
     {
-        $rec = $this->invoiceModel->load($projectId, $id);
-        if ($rec === null) {
-            return [];
-        }
-        if (($rec['status'] ?? '') === 'draft') {
-            $rec['issue_date'] = date('Y-m-d');
-            $snap = $this->freezeSnapshot($rec, $userId);
-            $snap['status'] = 'draft';
-            $snap['number'] = null;
-            return $snap;
-        }
-        return $rec;
+        $record = $this->invoiceModel->load($projectId, $id);
+
+        return $record === null ? [] : $this->drafts()->snapshotOf($record, $userId);
     }
 
     /**

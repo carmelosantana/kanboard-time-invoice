@@ -148,4 +148,58 @@ class InvoiceTransitionTest extends Base
             );
         }
     }
+
+    /** An InvoiceModel that lets someone else issue the invoice right after its first status check. */
+    private function beatenToIt(int $pid): InvoiceModel
+    {
+        return new class ($this->container, $pid) extends InvoiceModel {
+            public ?array $issued = null;
+
+            public function __construct(\Pimple\Container $container, private int $pid)
+            {
+                parent::__construct($container);
+            }
+
+            public function load(int $projectId, string $id): ?array
+            {
+                $record = parent::load($projectId, $id);
+                if ($this->issued === null && $record !== null) {
+                    $this->issued = (new InvoiceModel($this->container))->send($this->pid, $id, ['total' => 100.0]);
+                }
+                return $record;
+            }
+        };
+    }
+
+    /** Catches: a draft save that lands after the invoice was issued and wipes its number. */
+    public function testASaveThatLosesToIssuingLeavesTheIssuedInvoiceAlone(): void
+    {
+        $stored = $this->model();
+        $pid = $this->project();
+        $id = $stored->createDraft($pid, 1, ['notes' => 'first']);
+        $model = $this->beatenToIt($pid);
+        try {
+            $model->createDraft($pid, 1, ['id' => $id, 'notes' => 'late']);
+            $this->fail('the late save must be refused');
+        } catch (\DomainException $e) {
+            $this->assertStringContainsString('Only draft', $e->getMessage());
+        }
+        $this->assertSame($model->issued, $stored->load($pid, $id));
+    }
+
+    /** Catches: two people issuing at once, where the second number replaces the one already sent. */
+    public function testIssuingTwiceAtOnceKeepsTheFirstNumber(): void
+    {
+        $stored = $this->model();
+        $pid = $this->project();
+        $id = $stored->createDraft($pid, 1, []);
+        $model = $this->beatenToIt($pid);
+        try {
+            $model->send($pid, $id, ['total' => 200.0]);
+            $this->fail('the second issue must be refused');
+        } catch (\DomainException $e) {
+            $this->assertStringContainsString('Only draft', $e->getMessage());
+        }
+        $this->assertSame($model->issued, $stored->load($pid, $id));
+    }
 }

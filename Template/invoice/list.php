@@ -20,7 +20,10 @@
         </form>
     <?php endif ?>
 
-    <p class="timeinvoice-outstanding"><?= t('Outstanding') ?>: <?= $this->helper->invoice->money((float) $outstanding, $currency ?? array('symbol' => '$')) ?></p>
+    <p class="timeinvoice-outstanding"><?= t('Outstanding') ?>: <?= implode(', ', array_map(
+        fn (array $sum): string => $this->helper->invoice->money($sum['total'], $sum),
+        $outstanding ?: array(array('total' => 0.0) + ($currency ?? array('symbol' => '$')))
+    )) ?></p>
 
     <?php if (empty($invoices)): ?>
         <p class="alert"><?= t('No invoices yet.') ?></p>

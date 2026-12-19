@@ -134,7 +134,7 @@ class TemplateRenderTest extends Base
                 'status' => 'sent', 'issue_date' => '2026-09-01', 'total' => 660.0,
                 'currency' => ['symbol' => '$'],
             ]],
-            'outstanding' => 660.0,
+            'outstanding' => [['currency' => 'USD', 'symbol' => '$', 'total' => 660.0, 'invoices' => 1]],
             'missing_dependency' => false,
             'currency' => ['code' => 'USD', 'symbol' => '$'],
         ]);

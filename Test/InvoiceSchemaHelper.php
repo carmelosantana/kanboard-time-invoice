@@ -8,24 +8,18 @@
  * Not named *Test.php on purpose — PHPUnit collects that suffix only, so this
  * file is never mistaken for a test case.
  *
- * Only the SQLite variant is loaded: all three Schema files declare the same
- * namespace and function names (that is how Kanboard's SchemaHandler works —
+ * Only the running driver's variant is loaded: all three Schema files declare the
+ * same namespace and function names (that is how Kanboard's SchemaHandler works —
  * it requires exactly one, chosen by driver), so requiring a second would be a
- * fatal duplicate-function error. The harness runs on SQLite.
+ * fatal duplicate-function error.
  */
 trait InvoiceSchemaHelper
 {
     private function createInvoiceSchema(): void
     {
-        require_once dirname(__DIR__) . '/Schema/Sqlite.php';
+        require_once dirname(__DIR__) . '/Schema/' . ucfirst(DB_DRIVER) . '.php';
 
-        $pdo = $this->container['db']->getConnection();
-        $existing = $pdo
-            ->query("SELECT name FROM sqlite_master WHERE type='table' AND name='timeinvoice_invoices'")
-            ->fetchColumn();
-
-        if ($existing === false || $existing === null) {
-            \Kanboard\Plugin\TimeInvoice\Schema\version_1($pdo);
-        }
+        // Safe to call again: a replayed migration changes nothing.
+        \Kanboard\Plugin\TimeInvoice\Schema\version_1($this->container['db']->getConnection());
     }
 }

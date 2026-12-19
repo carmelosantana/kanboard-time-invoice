@@ -49,7 +49,9 @@ class InvoiceModel extends Base
             'created_at' => $existing['created_at'] ?? date('Y-m-d H:i:s'),
         ]);
 
-        $this->put($projectId, $id, $record);
+        if (! $this->put($projectId, $id, $record, $existing === null ? null : 'draft')) {
+            throw new \DomainException('Only draft invoices can be edited');
+        }
         return $id;
     }
 
@@ -103,6 +105,25 @@ class InvoiceModel extends Base
         );
     }
 
+    /** One page of records, newest first. $status is the stored one: draft, sent or paid. */
+    public function page(array $projectIds, ?string $status, int $limit, int $offset): array
+    {
+        if ($projectIds === []) {
+            return [];
+        }
+        $query = $this->db->table(self::TABLE)
+            ->in('project_id', array_map('intval', $projectIds))
+            ->desc('created_at')
+            ->desc('id')
+            ->limit($limit)
+            ->offset($offset);
+        if ($status !== null) {
+            $query->eq('status', $status);
+        }
+
+        return $this->decodeRows($query->findAll());
+    }
+
     public function send(int $projectId, string $id, array $frozenSnapshot): array
     {
         $record = $this->load($projectId, $id);
@@ -124,7 +145,9 @@ class InvoiceModel extends Base
             'number'  => $next['number'],
             'sent_at' => date('Y-m-d H:i:s'),
         ]);
-        $this->put($projectId, $id, $record);
+        if (! $this->put($projectId, $id, $record, 'draft')) {
+            throw new \DomainException('Only draft invoices can be issued');
+        }
         return $record;
     }
 
@@ -147,19 +170,38 @@ class InvoiceModel extends Base
         $this->db->table(self::TABLE)->eq('project_id', $projectId)->eq('id', $id)->eq('status', 'draft')->remove();
     }
 
-    public function outstandingTotal(array $projectIds): float
+    /**
+     * What clients still owe on issued invoices. Currencies are never added together.
+     *
+     * @return list<array{currency:string,symbol:string,total:float,invoices:int}> by currency code
+     */
+    public function outstandingByCurrency(array $projectIds): array
     {
-        $sum = 0.0;
-        foreach ($this->listAll($projectIds) as $rec) {
-            if (($rec['status'] ?? '') === 'sent') {
-                $sum += (float) ($rec['total'] ?? 0.0);
-            }
+        if ($projectIds === []) {
+            return [];
         }
-        return round($sum, 2);
+        $rows = $this->db->table(self::TABLE)
+            ->in('project_id', array_map('intval', $projectIds))
+            ->eq('status', 'sent')
+            ->findAll();
+
+        $sums = [];
+        foreach ($this->decodeRows($rows) as $rec) {
+            $code = (string) ($rec['currency']['code'] ?? 'USD');
+            $sums[$code] ??= ['currency' => $code, 'symbol' => (string) ($rec['currency']['symbol'] ?? '$'), 'total' => 0.0, 'invoices' => 0];
+            $sums[$code]['total'] = round($sums[$code]['total'] + (float) ($rec['total'] ?? 0.0), 2);
+            $sums[$code]['invoices']++;
+        }
+        ksort($sums);
+
+        return array_values($sums);
     }
 
-    /** Insert or update the row for this invoice. */
-    private function put(int $projectId, string $id, array $record): void
+    /**
+     * Insert or update the row for this invoice. With $from, the row changes only while it still has that status,
+     * so a save that lost to someone issuing the invoice cannot undo it. False means this record was not stored.
+     */
+    private function put(int $projectId, string $id, array $record, ?string $from = null): bool
     {
         $values = [
             'project_id' => $projectId,
@@ -168,13 +210,19 @@ class InvoiceModel extends Base
             'record'     => json_encode($record, JSON_PRESERVE_ZERO_FRACTION),
         ];
 
-        $exists = $this->db->table(self::TABLE)->eq('project_id', $projectId)->eq('id', $id)->exists();
+        $row = fn () => $this->db->table(self::TABLE)->eq('project_id', $projectId)->eq('id', $id);
 
-        if ($exists) {
-            $this->db->table(self::TABLE)->eq('project_id', $projectId)->eq('id', $id)->update($values);
-            return;
+        if (! $row()->exists()) {
+            return $this->db->table(self::TABLE)->insert($values + ['id' => $id]);
         }
-        $this->db->table(self::TABLE)->insert($values + ['id' => $id]);
+        $update = $row();
+        if ($from !== null) {
+            $update->eq('status', $from);
+        }
+        $update->update($values);
+
+        // Read back: MySQL reports no affected rows for an unchanged save, so a row count would not tell.
+        return $row()->findOneColumn('record') === $values['record'];
     }
 
     /** @return list<array> newest first */
