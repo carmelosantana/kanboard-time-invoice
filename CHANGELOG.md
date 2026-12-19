@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.7.0 — Unreleased
+## 1.7.0 — 2026-12-19
 
 - Agents can list and read invoices, preview a total, and prepare drafts over MCP with `timeinvoice_invoices` and `timeinvoice_draft`. Issuing, marking paid and deleting stay with a person. Needs McpServer 0.7.0.
 - The invoice form shows an error for an impossible, blank or reversed date range, a negative rate, or a value over its limit. Before, a bad date saved this month instead.
