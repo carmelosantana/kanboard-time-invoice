@@ -16,12 +16,15 @@ class SchemaMigrationTest extends Base
 {
     private function migrate(): void
     {
-        require_once dirname(__DIR__) . '/Schema/Sqlite.php';
+        require_once dirname(__DIR__) . '/Schema/' . ucfirst(DB_DRIVER) . '.php';
         \Kanboard\Plugin\TimeInvoice\Schema\version_1($this->container['db']->getConnection());
     }
 
     private function seedLegacyInvoice(int $projectId, string $id, array $overrides = []): array
     {
+        if (DB_DRIVER !== 'sqlite') {
+            $this->markTestSkipped('A whole legacy invoice only fits in project_has_metadata on SQLite.');
+        }
         $record = array_merge([
             'id'         => $id,
             'project_id' => $projectId,
@@ -139,7 +142,9 @@ class SchemaMigrationTest extends Base
         $model->createDraft($pid, 1, ['range' => ['start' => '2026-08-01', 'end' => '2026-08-31'], 'granularity' => 'task', 'rate' => 10.0]);
         $this->assertCount(1, $model->listByProject($pid));
 
-        $this->container['db']->getConnection()->exec('PRAGMA foreign_keys = ON');
+        if (DB_DRIVER === 'sqlite') {
+            $this->container['db']->getConnection()->exec('PRAGMA foreign_keys = ON');
+        }
         (new \Kanboard\Model\ProjectModel($this->container))->remove($pid);
 
         $this->assertSame([], $model->listByProject($pid), 'invoices are removed with their project');

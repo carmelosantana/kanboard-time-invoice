@@ -386,7 +386,11 @@ class McpInvoicesTest extends Base
         $first = $this->call('listInvoices', ['limit' => 200]);
         $last = $this->call('listInvoices', ['limit' => 200, 'offset' => 200]);
         $this->assertSame([200, 200, 1, null], [count($first['invoices']), $first['next_offset'], count($last['invoices']), $last['next_offset']]);
-        $this->assertCount(201, array_unique(array_column([...$first['invoices'], ...$last['invoices']], 'invoice_id')));
+        $ids = array_column([...$first['invoices'], ...$last['invoices']], 'invoice_id');
+        $this->assertCount(201, array_unique($ids));
+        $newest = $ids; // ids start with the creation second
+        rsort($newest);
+        $this->assertSame($newest, $ids);
     }
 
     /** Catches: totals summed from a page of line items. */
@@ -432,6 +436,9 @@ class McpInvoicesTest extends Base
     /** Catches: any write behind the tool that read-only tokens may call. */
     public function testReadsWriteNothing(): void
     {
+        if (DB_DRIVER !== 'sqlite') {
+            $this->markTestSkipped('Counts writes with SQLite\'s total_changes().');
+        }
         $id = $this->create()['invoice_id'];
         $writes = fn (): int => (int) $this->container['db']->getConnection()->query('SELECT total_changes()')->fetchColumn();
         $before = $writes();
