@@ -49,7 +49,9 @@ class InvoiceModel extends Base
             'created_at' => $existing['created_at'] ?? date('Y-m-d H:i:s'),
         ]);
 
-        $this->put($projectId, $id, $record);
+        if (! $this->put($projectId, $id, $record, $existing === null ? null : 'draft')) {
+            throw new \DomainException('Only draft invoices can be edited');
+        }
         return $id;
     }
 
@@ -143,7 +145,9 @@ class InvoiceModel extends Base
             'number'  => $next['number'],
             'sent_at' => date('Y-m-d H:i:s'),
         ]);
-        $this->put($projectId, $id, $record);
+        if (! $this->put($projectId, $id, $record, 'draft')) {
+            throw new \DomainException('Only draft invoices can be issued');
+        }
         return $record;
     }
 
@@ -193,8 +197,11 @@ class InvoiceModel extends Base
         return array_values($sums);
     }
 
-    /** Insert or update the row for this invoice. */
-    private function put(int $projectId, string $id, array $record): void
+    /**
+     * Insert or update the row for this invoice. With $from, the row changes only while it still has that status,
+     * so a save that lost to someone issuing the invoice cannot undo it. False means this record was not stored.
+     */
+    private function put(int $projectId, string $id, array $record, ?string $from = null): bool
     {
         $values = [
             'project_id' => $projectId,
@@ -203,13 +210,19 @@ class InvoiceModel extends Base
             'record'     => json_encode($record, JSON_PRESERVE_ZERO_FRACTION),
         ];
 
-        $exists = $this->db->table(self::TABLE)->eq('project_id', $projectId)->eq('id', $id)->exists();
+        $row = fn () => $this->db->table(self::TABLE)->eq('project_id', $projectId)->eq('id', $id);
 
-        if ($exists) {
-            $this->db->table(self::TABLE)->eq('project_id', $projectId)->eq('id', $id)->update($values);
-            return;
+        if (! $row()->exists()) {
+            return $this->db->table(self::TABLE)->insert($values + ['id' => $id]);
         }
-        $this->db->table(self::TABLE)->insert($values + ['id' => $id]);
+        $update = $row();
+        if ($from !== null) {
+            $update->eq('status', $from);
+        }
+        $update->update($values);
+
+        // Read back: MySQL reports no affected rows for an unchanged save, so a row count would not tell.
+        return $row()->findOneColumn('record') === $values['record'];
     }
 
     /** @return list<array> newest first */
